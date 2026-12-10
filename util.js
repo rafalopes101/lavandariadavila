@@ -11,7 +11,7 @@ export const telValido = t => /^\+?\d{9,15}$/.test(telLimpo(t));
 export const numEncomenda = id => "#" + String(id).slice(-6).toUpperCase();
 
 export const ESTADOS = {
-  pendente:   "Pagamento pendente",
+  pendente:   "A aguardar pagamento",
   paga:       "Paga",
   preparacao: "Em preparação",
   pronta:     "Pronta a levantar",

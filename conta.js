@@ -127,6 +127,12 @@ async function carregarEncomendas(u) {
         </div>
         <ul>${(e.itens || []).map(i => `<li>${i.qtd}× ${esc(i.nome)}</li>`).join("")}</ul>
         <div style="margin-top:.35rem;font-weight:600">${euros(e.totalCentimos || 0)}</div>
+        ${e.estado === "pendente" && e.pagamento?.metodo === "multibanco" ? `
+        <div class="ref-mb ref-mb-peq">
+          <div><span>Entidade</span><strong>${esc(e.pagamento.entidade)}</strong></div>
+          <div><span>Referência</span><strong>${esc(String(e.pagamento.referencia).replace(/(\d{3})(?=\d)/g, "$1 "))}</strong></div>
+          <div><span>Valor</span><strong>${euros(e.totalCentimos || 0)}</strong></div>
+        </div>` : ""}
       </div>`).join("");
   } catch (err) {
     el.innerHTML = `<p class="msg erro">${esc(erroPT(err))}</p>`;

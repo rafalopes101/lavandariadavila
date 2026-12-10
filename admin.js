@@ -72,7 +72,7 @@ function estatisticas() {
 }
 
 /* ---------- Verificação de valores ----------
-   Compara o valor efetivamente pago no PayPal com o preço dos artigos no catálogo.
+   Compara o valor efetivamente pago (MB WAY / Multibanco) com o preço dos artigos no catálogo.
    Se não bater certo, a encomenda fica assinalada a vermelho. */
 function problemas(e) {
   const p = [];
@@ -82,9 +82,16 @@ function problemas(e) {
     return t + (prod ? centimos(prod.preco) : centimos(i.preco)) * (i.qtd || 0);
   }, 0);
   if (e.pagamento?.moeda && e.pagamento.moeda !== "EUR") p.push("Moeda diferente de EUR");
-  if (pago !== esperado) p.push(`Valor pago (${euros(pago)}) diferente do preço do catálogo (${euros(esperado)})`);
-  if (e.estado === "pendente") p.push("Pagamento ainda pendente no PayPal");
+  if (e.pagamento?.valor && pago !== esperado) p.push(`Valor pago (${euros(pago)}) diferente do preço do catálogo (${euros(esperado)})`);
+  if (e.pagamento?.alerta) p.push(e.pagamento.alerta);
   return p;
+}
+
+function refPagamento(e) {
+  const p = e.pagamento || {};
+  if (p.metodo === "multibanco") return `Multibanco · Ent. ${esc(p.entidade)} · Ref. ${esc(p.referencia)}${e.estado === "pendente" ? " · a aguardar pagamento" : ""}`;
+  if (p.metodo === "mbway") return `MB WAY · ${esc(p.telemovel || "")}${e.estado === "pendente" ? " · a aguardar aprovação" : ""}${p.motivo ? " · " + esc(p.motivo) : ""}`;
+  return esc(p.captureId || p.paypalOrderId || "—");
 }
 
 /* ---------- Encomendas ---------- */
@@ -110,11 +117,11 @@ function desenharEncomendas() {
     return `
     <div class="enc-admin ${prob.length ? "alerta" : ""}">
       <div>
-        <div><span class="num">${numEncomenda(e.id)}</span> <span class="muted peq">· ${dataPT(e.criadoEm)}</span></div>
+        <div><span class="num">${numEncomenda(e.id)}</span> <span class="muted peq">· ${dataPT(e.criadoEm)} · ID ${esc(e.id)}</span></div>
         <div class="cli" style="margin-top:.3rem">${esc(e.nome)} · <a href="tel:${esc(e.telefone)}">${esc(e.telefone)}</a> <span class="muted peq">· ${esc(e.email)}</span></div>
         <ul>${(e.itens || []).map(i => `<li>${Number(i.qtd)}× ${esc(i.nome)} <span class="muted">· ${euros(centimos(i.preco) * i.qtd)}</span></li>`).join("")}</ul>
         ${prob.map(t => `<div class="alerta-txt">⚠ ${esc(t)}</div>`).join("")}
-        <div class="ref">PayPal: ${esc(e.pagamento?.captureId || e.pagamento?.paypalOrderId || "—")}${e.pagamento?.pagador ? " · " + esc(e.pagamento.pagador) : ""}</div>
+        <div class="ref">${refPagamento(e)}</div>
       </div>
       <div class="lado">
         <div class="preco">${euros(e.totalCentimos || 0)}</div>
@@ -131,7 +138,7 @@ $("#listaEncomendas").addEventListener("change", async e => {
   const sel = e.target.closest("select[data-id]");
   if (!sel) return;
   const novo = sel.value;
-  if (novo === "cancelada" && !confirmar("Marcar como cancelada? Lembre-se de fazer o reembolso no PayPal.")) {
+  if (novo === "cancelada" && !confirmar("Marcar como cancelada? Se o cliente já pagou, faça o reembolso no backoffice da ifthenpay.")) {
     desenharEncomendas(); return;
   }
   sel.disabled = true;

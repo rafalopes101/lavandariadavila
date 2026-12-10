@@ -3,10 +3,13 @@
    (ver o ficheiro LEIA-ME.md para o passo a passo)
    ========================================================== */
 
-// 1) PAYPAL — Client ID "Live" da sua conta PayPal Business
-//    developer.paypal.com → Apps & Credentials → separador "Live" → a sua app → Client ID
-//    (NÃO use o "Secret" — esse nunca deve ser posto no site)
-export const PAYPAL_CLIENT_ID = "COLE_AQUI_O_CLIENT_ID_LIVE_DO_PAYPAL";
+// 1) PAGAMENTOS — MB WAY e Multibanco (ifthenpay), processados no Firebase (Cloud Functions)
+//    Deixe "false" até ter feito o passo "firebase deploy" do guia. Depois mude para true.
+export const PAGAMENTOS_ATIVOS = true;
+//    Modo de teste: com true, só as contas de ADMIN_EMAILS conseguem pagar (use com as chaves de teste).
+//    Quando tiver as chaves reais instaladas, mude para false para abrir a loja a todos.
+export const MODO_TESTE = true;
+export const REGIAO_FUNCOES = "europe-west1";
 
 // 2) FIREBASE — contas de clientes e encomendas
 //    console.firebase.google.com → o seu projeto → ⚙ Definições do projeto → "As suas apps" → </> Web

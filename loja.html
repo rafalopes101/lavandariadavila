@@ -32,7 +32,7 @@
   <section class="contentor titulo-pag">
     <span class="etiqueta">Loja</span>
     <h1>Conforto para casa</h1>
-    <p>Compre online com cartão ou PayPal e levante na lavandaria. Avisamos por telefone quando estiver pronto.</p>
+    <p>Compre online com MB WAY ou Multibanco e levante na lavandaria. Avisamos por telefone quando estiver pronto.</p>
   </section>
 
   <section class="contentor secao-curta" style="padding-top:0;padding-bottom:6rem">
@@ -65,10 +65,15 @@
           <div class="campo"><label for="cliNome">Nome</label><input id="cliNome" type="text" autocomplete="name" maxlength="60"></div>
           <div class="campo"><label for="cliTel">Telemóvel</label><input id="cliTel" type="tel" autocomplete="tel" maxlength="20"></div>
           <div class="bloco-suave"><strong>Levantamento na lavandaria</strong><br>Rua das Lapas 264, Vila Meã · todos os dias das 06h às 00h. Ligamos quando a encomenda estiver pronta.</div>
+          <div class="metodos" role="radiogroup" aria-label="Método de pagamento">
+            <label class="metodo"><input type="radio" name="metodo" value="mbway" checked><span><strong>MB WAY</strong><small>Aprova na app do telemóvel</small></span></label>
+            <label class="metodo"><input type="radio" name="metodo" value="multibanco"><span><strong>Multibanco</strong><small>Referência para ATM ou homebanking</small></span></label>
+          </div>
+          <div class="campo" id="campoMbway"><label for="tlmMbway">Telemóvel associado ao MB WAY</label><input id="tlmMbway" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="13" placeholder="912 345 678"></div>
           <label class="check"><input type="checkbox" id="aceito"> <span>Li e aceito os <a class="ligacao" href="termos.html" target="_blank">termos de venda</a>.</span></label>
           <div class="msg erro" id="msg"></div>
-          <div id="paypal-botoes"></div>
-          <p class="seguro">🔒 Pagamento seguro processado pelo PayPal. Não precisa de conta PayPal para pagar com cartão.</p>
+          <button class="btn btn-bloco" id="pagar">Pagar com MB WAY</button>
+          <p class="seguro">🔒 Pagamento seguro processado pela ifthenpay, instituição de pagamento autorizada pelo Banco de Portugal.</p>
         </div>
 
         <div class="aviso erro" id="semConfig" hidden></div>

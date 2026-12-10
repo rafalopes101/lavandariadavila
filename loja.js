@@ -1,12 +1,11 @@
-/* Loja: produtos, carrinho, pagamento PayPal (real) e registo da encomenda. */
-import { PAYPAL_CLIENT_ID, PRODUTOS, CATEGORIAS, LOJA } from "./config.js";
-import { $, $$, centimos, euros, valorPP, esc, telLimpo, telValido, numEncomenda } from "./util.js";
+/* Loja: produtos, carrinho, pagamento MB WAY / Multibanco (ifthenpay) e registo da encomenda. */
+import { PAGAMENTOS_ATIVOS, MODO_TESTE, PRODUTOS, CATEGORIAS, LOJA } from "./config.js";
+import { $, $$, centimos, euros, esc, telLimpo, telValido, numEncomenda } from "./util.js";
 
 // O Firebase é carregado à parte: se falhar, os produtos aparecem na mesma.
 let fb = null;
 
 const porId = id => PRODUTOS.find(p => p.id === id);
-const paypalConfigurado = PAYPAL_CLIENT_ID && !PAYPAL_CLIENT_ID.startsWith("COLE");
 let utilizador = null;
 
 /* ---------- Carrinho (guardado no navegador) ---------- */
@@ -121,13 +120,22 @@ $("#vistaSucesso").addEventListener("click", e => { if (e.target.closest("[data-
 const nomeEl = $("#cliNome"), telEl = $("#cliTel"), aceitoEl = $("#aceito");
 
 function estadoCheckout() {
-  if (!fb?.configurado || !paypalConfigurado) {
+  if (!fb?.configurado || !PAGAMENTOS_ATIVOS) {
     $("#semConfig").hidden = false;
     $("#semConfig").textContent = `A loja online está temporariamente indisponível. Para encomendar, contacte-nos pelo ${LOJA.telefone}.`;
     $("#pedirLogin").hidden = true;
     $("#checkout").hidden = true;
     return;
   }
+  if (MODO_TESTE && utilizador && !fb.eAdmin(utilizador)) {
+    $("#semConfig").hidden = false;
+    $("#semConfig").textContent = `A loja online abre em breve. Para encomendar já, contacte-nos pelo ${LOJA.telefone}.`;
+    $("#pedirLogin").hidden = true;
+    $("#checkout").hidden = true;
+    return;
+  }
+  $("#semConfig").hidden = !(MODO_TESTE && utilizador);
+  if (MODO_TESTE && utilizador) $("#semConfig").textContent = "Modo de teste ativo: só a conta de administrador vê o pagamento. Use as chaves de teste — não pague com dinheiro real.";
   $("#pedirLogin").hidden = !!utilizador;
   $("#checkout").hidden = !utilizador;
 }
@@ -167,125 +175,132 @@ function validar() {
   el.classList.remove("invalido"); $("#msg").textContent = "";
 }));
 
-/* ---------- PayPal (pagamentos reais) ---------- */
-function carregarPayPal() {
-  if (!paypalConfigurado) return;
-  const s = document.createElement("script");
-  s.src = "https://www.paypal.com/sdk/js?client-id=" + encodeURIComponent(PAYPAL_CLIENT_ID) +
-          "&currency=EUR&locale=pt_PT&intent=capture&components=buttons&disable-funding=paylater";
-  s.onload = desenharPayPal;
-  s.onerror = () => {
-    $("#paypal-botoes").innerHTML = `<p class="msg erro">Não foi possível carregar o pagamento. Verifique a ligação ou desative bloqueadores de anúncios e recarregue a página.</p>`;
-  };
-  document.head.appendChild(s);
+/* ---------- Pagamento: MB WAY e Multibanco (ifthenpay, via servidor) ---------- */
+const metodo = () => document.querySelector('input[name="metodo"]:checked')?.value || "mbway";
+const tlmMbwayEl = $("#tlmMbway"), pagarEl = $("#pagar");
+
+function atualizarMetodo() {
+  const m = metodo();
+  $("#campoMbway").hidden = m !== "mbway";
+  pagarEl.textContent = m === "mbway" ? "Pagar com MB WAY" : "Gerar referência Multibanco";
+  if (m === "mbway" && !tlmMbwayEl.value) tlmMbwayEl.value = telLimpo(telEl.value).replace(/^\+?351/, "");
 }
+$$('input[name="metodo"]').forEach(r => r.addEventListener("change", atualizarMetodo));
+tlmMbwayEl.addEventListener("input", () => { tlmMbwayEl.classList.remove("invalido"); $("#msg").textContent = ""; });
 
-function desenharPayPal() {
-  paypal.Buttons({
-    style: { layout:"vertical", shape:"pill", label:"pay", height:48 },
-
-    onClick: (data, actions) => {
-      if (!utilizador || !linhas().length) return actions.reject();
-      return validar() ? actions.resolve() : actions.reject();
-    },
-
-    createOrder: (data, actions) => {
-      const ls = linhas();
-      const total = totalC();
-      return actions.order.create({
-        intent: "CAPTURE",
-        purchase_units: [{
-          description: "Encomenda Lavandaria da Vila - levantamento na loja",
-          custom_id: utilizador.uid.slice(0, 127),
-          amount: {
-            currency_code: "EUR",
-            value: valorPP(total),
-            breakdown: { item_total: { currency_code: "EUR", value: valorPP(total) } }
-          },
-          items: ls.map(({ p, q }) => ({
-            name: p.nome.slice(0, 127),
-            sku: p.id.slice(0, 127),
-            quantity: String(q),
-            category: "PHYSICAL_GOODS",
-            unit_amount: { currency_code: "EUR", value: valorPP(centimos(p.preco)) }
-          }))
-        }],
-        application_context: { brand_name: "Lavandaria da Vila", shipping_preference: "NO_SHIPPING" }
-      });
-    },
-
-    onApprove: async (data, actions) => {
-      let det;
-      try {
-        det = await actions.order.capture();
-      } catch (err) {
-        // cartão recusado: deixa o cliente escolher outro meio de pagamento
-        if (String(err).includes("INSTRUMENT_DECLINED")) return actions.restart();
-        throw err;
-      }
-      const cap = det?.purchase_units?.[0]?.payments?.captures?.[0] || {};
-      const ls = linhas();
-      const encomenda = {
-        uid: utilizador.uid,
-        email: utilizador.email || "",
-        nome: nomeEl.value.trim().slice(0, 60),
-        telefone: telLimpo(telEl.value),
-        itens: ls.map(({ p, q }) => ({ id: p.id, nome: p.nome, preco: p.preco, qtd: q })),
-        totalCentimos: totalC(),
-        estado: cap.status === "COMPLETED" ? "paga" : "pendente",
-        pagamento: {
-          paypalOrderId: det.id || "",
-          captureId: cap.id || "",
-          estado: cap.status || det.status || "",
-          valor: cap.amount?.value || "",
-          moeda: cap.amount?.currency_code || "",
-          pagador: det?.payer?.email_address || ""
-        },
-        criadoEm: fb.serverTimestamp()
-      };
-
-      let ref = null;
-      for (let i = 0; i < 3 && !ref; i++) {
-        try { ref = await fb.addDoc(fb.collection(fb.db, "encomendas"), encomenda); }
-        catch (e) { console.error(e); await new Promise(r => setTimeout(r, 1000)); }
-      }
-
+pagarEl.addEventListener("click", async () => {
+  if (!utilizador || !linhas().length || !validar()) return;
+  const m = metodo();
+  const tlm = telLimpo(tlmMbwayEl.value).replace(/^\+?351/, "");
+  if (m === "mbway" && !/^9\d{8}$/.test(tlm)) {
+    tlmMbwayEl.classList.add("invalido");
+    $("#msg").textContent = "Indique o número MB WAY com 9 dígitos (ex.: 912 345 678).";
+    return;
+  }
+  pagarEl.disabled = true;
+  pagarEl.textContent = m === "mbway" ? "A enviar pedido…" : "A gerar referência…";
+  try {
+    const r = await fb.chamar("criarPagamento", {
+      metodo: m,
+      itens: linhas().map(({ p, q }) => ({ id: p.id, qtd: q })),
+      nome: nomeEl.value.trim(),
+      telefone: telLimpo(telEl.value),
+      telemovelMbway: tlm
+    });
+    // guarda nome e telefone na conta para a próxima compra
+    fb.setDoc(fb.doc(fb.db, "utilizadores", utilizador.uid),
+      { nome: nomeEl.value.trim(), telefone: telLimpo(telEl.value) }, { merge: true }).catch(() => {});
+    if (r.metodo === "multibanco") {
       carrinho = {}; guardar(); desenharCarrinho();
-      mostrarSucesso(encomenda, ref, det.id);
-    },
-
-    onCancel: () => { $("#msg").textContent = "Pagamento cancelado. O seu carrinho continua guardado."; },
-
-    onError: err => {
-      console.error(err);
-      $("#msg").textContent = `Ocorreu um erro no pagamento. Tente novamente ou contacte-nos pelo ${LOJA.telefone}.`;
+      mostrarMultibanco(r);
+    } else {
+      esperarMbway(r, tlm);
     }
-  }).render("#paypal-botoes");
-}
+  } catch (e) {
+    console.error(e);
+    $("#msg").textContent = fb.erroPT(e);
+  } finally {
+    pagarEl.disabled = false;
+    atualizarMetodo();
+  }
+});
 
-function mostrarSucesso(enc, ref, paypalId) {
-  const primeiro = enc.nome.split(" ")[0];
+function vista(html) {
   $("#vistaCarrinho").hidden = true;
   $("#vistaSucesso").hidden = false;
-  $("#vistaSucesso").innerHTML = `
-    <div class="sucesso">
-      <div class="ok">✓</div>
-      <h3>Obrigado, ${esc(primeiro)}!</h3>
-      <p>${enc.estado === "paga"
-        ? `O pagamento de <strong>${euros(enc.totalCentimos)}</strong> foi recebido.`
-        : `O pagamento de <strong>${euros(enc.totalCentimos)}</strong> está a ser confirmado pelo PayPal.`}</p>
-      ${ref ? `<p>Encomenda <strong>${numEncomenda(ref.id)}</strong></p>` : ""}
-      <p class="peq">Referência PayPal: ${esc(paypalId)}</p>
-      ${ref ? "" : `<div class="aviso" style="text-align:left">O pagamento foi feito, mas não conseguimos registar a encomenda automaticamente. Guarde a referência acima e ligue-nos para o ${esc(LOJA.telefone)}.</div>`}
-      <p>Ligamos para si quando a encomenda estiver pronta para levantar.</p>
-      <div style="display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin-top:1rem">
-        <a class="btn btn-sec" href="conta.html">Ver as minhas encomendas</a>
-        <button class="btn" data-fechar>Continuar</button>
-      </div>
-    </div>`;
+  $("#vistaSucesso").innerHTML = html;
 }
+const botoesFim = `
+  <div style="display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin-top:1.25rem">
+    <a class="btn btn-sec" href="conta.html">Ver as minhas encomendas</a>
+    <button class="btn" data-fechar>Continuar</button>
+  </div>`;
+const voltarBtn = `<div style="margin-top:1rem"><button class="btn" data-voltar>Voltar ao carrinho</button></div>`;
+const tresEmTres = s => String(s).replace(/(\d{3})(?=\d)/g, "$1 ");
+
+function mostrarMultibanco(r) {
+  vista(`
+    <div class="sucesso">
+      <div class="ok">€</div>
+      <h3>Pague com esta referência</h3>
+      <p>Encomenda <strong>${numEncomenda(r.id)}</strong></p>
+      <div class="ref-mb">
+        <div><span>Entidade</span><strong>${esc(r.entidade)}</strong></div>
+        <div><span>Referência</span><strong>${esc(tresEmTres(r.referencia))}</strong></div>
+        <div><span>Valor</span><strong>${euros(r.total)}</strong></div>
+      </div>
+      <p class="peq">Pague num multibanco ou no homebanking${r.validade ? ` até <strong>${esc(r.validade)}</strong>` : " nos próximos 3 dias"}. Estes dados também ficam na sua conta, em "As minhas encomendas".</p>
+      <p>Quando o pagamento for recebido, preparamos a encomenda e ligamos para si.</p>
+      ${botoesFim}
+    </div>`);
+}
+
+function esperarMbway(r, tlm) {
+  const fim = Date.now() + 5 * 60 * 1000; // o pedido MB WAY expira ao fim de poucos minutos
+  vista(`
+    <div class="sucesso">
+      <div class="ok">⏳</div>
+      <h3>Confirme na app MB WAY</h3>
+      <p>Enviámos um pedido de <strong>${euros(r.total)}</strong> para o número <strong>${esc(tresEmTres(tlm))}</strong>.</p>
+      <p class="peq">Abra a app MB WAY e aprove o pagamento. Esta janela atualiza sozinha. <span id="contagem"></span></p>
+    </div>`);
+  let parado = false;
+  const tick = setInterval(() => {
+    const s = Math.max(0, Math.round((fim - Date.now()) / 1000));
+    const el = $("#contagem");
+    if (el) el.textContent = `(${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")})`;
+  }, 1000);
+  const acabar = html => { parado = true; clearInterval(tick); vista(html); };
+
+  (async function verificar() {
+    if (parado) return;
+    if (Date.now() > fim) {
+      return acabar(`<div class="sucesso"><div class="ok">!</div><h3>O pedido expirou</h3>
+        <p>Não recebemos a aprovação a tempo. O seu carrinho continua guardado — pode tentar de novo ou escolher Multibanco.</p>${voltarBtn}</div>`);
+    }
+    let est = "pendente";
+    try { est = (await fb.chamar("verificarMbway", { id: r.id })).estado; } catch (e) { console.warn(e); }
+    if (est === "paga") {
+      carrinho = {}; guardar(); desenharCarrinho();
+      const primeiro = nomeEl.value.trim().split(" ")[0];
+      return acabar(`<div class="sucesso"><div class="ok">✓</div><h3>Obrigado, ${esc(primeiro)}!</h3>
+        <p>O pagamento de <strong>${euros(r.total)}</strong> foi recebido.</p>
+        <p>Encomenda <strong>${numEncomenda(r.id)}</strong></p>
+        <p>Ligamos para si quando a encomenda estiver pronta para levantar.</p>${botoesFim}</div>`);
+    }
+    if (est === "cancelada") {
+      return acabar(`<div class="sucesso"><div class="ok">!</div><h3>Pagamento não aprovado</h3>
+        <p>O pagamento foi recusado ou cancelado na app MB WAY. O seu carrinho continua guardado.</p>${voltarBtn}</div>`);
+    }
+    setTimeout(verificar, 5000);
+  })();
+}
+
+$("#vistaSucesso").addEventListener("click", e => {
+  if (e.target.closest("[data-voltar]")) { $("#vistaSucesso").hidden = true; $("#vistaCarrinho").hidden = false; }
+});
 
 /* ---------- Arranque ---------- */
 desenharCarrinho();
 estadoCheckout();
-carregarPayPal();
+atualizarMetodo();
