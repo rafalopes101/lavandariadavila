@@ -278,6 +278,16 @@ h2{letter-spacing:-.015em;}
 .produto .cat{font-size:.75rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--suave);}
 .produto h3{font-family:var(--serifa);font-size:1.15rem;font-weight:600;letter-spacing:-.01em;}
 .produto .desc{font-size:.9rem;color:var(--suave);flex:1;}
+.tamanhos{display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.7rem;}
+.tamanhos button{
+  min-width:42px;height:36px;padding:0 .6rem;border-radius:10px;cursor:pointer;
+  border:1px solid var(--linha);background:#fff;color:var(--texto);font:inherit;font-size:.85rem;font-weight:600;
+  transition:border-color .15s, background .15s, color .15s;
+}
+.tamanhos button:hover{border-color:var(--verde);}
+.tamanhos button[aria-checked="true"]{background:var(--verde);border-color:var(--verde);color:#fff;}
+.tamanhos button:focus-visible{outline:2px solid var(--verde);outline-offset:2px;}
+.aviso-tam{margin-top:.4rem;font-size:.82rem;color:#b42318;font-weight:500;}
 .produto .base{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-top:.75rem;}
 .preco{font-weight:700;font-size:1.15rem;}
 

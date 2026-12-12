@@ -11,12 +11,19 @@ let utilizador = null;
 /* ---------- Carrinho (guardado no navegador) ---------- */
 let carrinho = {};
 try { carrinho = JSON.parse(localStorage.getItem("lv_carrinho")) || {}; } catch { carrinho = {}; }
-Object.keys(carrinho).forEach(id => { if (!porId(id)) delete carrinho[id]; });
+// Chave do carrinho: "id" ou "id|tamanho" (ex.: "termica-mulher|M")
+const separar = chave => { const [id, t = ""] = chave.split("|"); return { id, t }; };
+const chaveValida = chave => {
+  const { id, t } = separar(chave), p = porId(id);
+  if (!p) return false;
+  return p.tamanhos?.length ? p.tamanhos.includes(t) : !t;
+};
+Object.keys(carrinho).forEach(k => { if (!chaveValida(k)) delete carrinho[k]; });
 
 const guardar = () => { try { localStorage.setItem("lv_carrinho", JSON.stringify(carrinho)); } catch {} };
 const linhas = () => Object.entries(carrinho)
-  .filter(([id, q]) => q > 0 && porId(id))
-  .map(([id, q]) => ({ p: porId(id), q }));
+  .filter(([k, q]) => q > 0 && chaveValida(k))
+  .map(([k, q]) => { const { id, t } = separar(k); return { k, p: porId(id), t, q }; });
 const totalC = () => linhas().reduce((t, l) => t + centimos(l.p.preco) * l.q, 0);
 
 /* ---------- Produtos ---------- */
@@ -27,6 +34,11 @@ $("#produtos").innerHTML = PRODUTOS.map(p => `
       <span class="cat">${esc(CATEGORIAS[p.cat] || "")}</span>
       <h3>${esc(p.nome)}</h3>
       <p class="desc">${esc(p.desc)}</p>
+      ${p.tamanhos?.length ? `
+      <div class="tamanhos" role="radiogroup" aria-label="Tamanho">
+        ${p.tamanhos.map(t => `<button type="button" role="radio" aria-checked="false" data-tam="${esc(t)}">${esc(t)}</button>`).join("")}
+      </div>
+      <div class="aviso-tam" hidden>Escolha um tamanho.</div>` : ""}
       <div class="base">
         <span class="preco">${euros(centimos(p.preco))}</span>
         <button class="btn btn-peq" data-add="${esc(p.id)}">Adicionar</button>
@@ -35,10 +47,24 @@ $("#produtos").innerHTML = PRODUTOS.map(p => `
   </article>`).join("");
 
 $("#produtos").addEventListener("click", e => {
+  const tb = e.target.closest("[data-tam]");
+  if (tb) {
+    const grupo = tb.parentElement;
+    grupo.querySelectorAll("[data-tam]").forEach(x => x.setAttribute("aria-checked", x === tb ? "true" : "false"));
+    grupo.closest(".corpo").querySelector(".aviso-tam").hidden = true;
+    return;
+  }
   const b = e.target.closest("[data-add]");
   if (!b) return;
-  const id = b.dataset.add;
-  carrinho[id] = Math.min((carrinho[id] || 0) + 1, 20);
+  const id = b.dataset.add, p = porId(id);
+  let chave = id;
+  if (p.tamanhos?.length) {
+    const corpo = b.closest(".corpo");
+    const sel = corpo.querySelector('[data-tam][aria-checked="true"]');
+    if (!sel) { corpo.querySelector(".aviso-tam").hidden = false; return; }
+    chave = `${id}|${sel.dataset.tam}`;
+  }
+  carrinho[chave] = Math.min((carrinho[chave] || 0) + 1, 20);
   guardar(); desenharCarrinho();
   b.textContent = "✓ Adicionado"; b.classList.add("feito");
   setTimeout(() => { b.textContent = "Adicionar"; b.classList.remove("feito"); }, 1200);
@@ -68,20 +94,20 @@ function desenharCarrinho() {
     return;
   }
   $("#rodapeCarrinho").hidden = false;
-  $("#linhas").innerHTML = ls.map(({ p, q }) => `
+  $("#linhas").innerHTML = ls.map(({ k, p, t, q }) => `
     <div class="linha">
       <div class="mini">◇<img src="${esc(p.img)}" alt="" onerror="this.remove()"></div>
       <div>
-        <div class="nome">${esc(p.nome)}</div>
+        <div class="nome">${esc(p.nome)}${t ? ` <span class="muted">· Tam. ${esc(t)}</span>` : ""}</div>
         <div class="qtd">
-          <button data-menos="${esc(p.id)}" aria-label="Menos">−</button>
+          <button data-menos="${esc(k)}" aria-label="Menos">−</button>
           <span>${q}</span>
-          <button data-mais="${esc(p.id)}" aria-label="Mais">+</button>
+          <button data-mais="${esc(k)}" aria-label="Mais">+</button>
         </div>
       </div>
       <div class="dir">
         <div class="sub">${euros(centimos(p.preco) * q)}</div>
-        <button class="remover" data-rem="${esc(p.id)}">Remover</button>
+        <button class="remover" data-rem="${esc(k)}">Remover</button>
       </div>
     </div>`).join("");
   $("#total").textContent = euros(totalC());
@@ -202,7 +228,7 @@ pagarEl.addEventListener("click", async () => {
   try {
     const r = await fb.chamar("criarPagamento", {
       metodo: m,
-      itens: linhas().map(({ p, q }) => ({ id: p.id, qtd: q })),
+      itens: linhas().map(({ p, t, q }) => ({ id: p.id, qtd: q, ...(t ? { tamanho: t } : {}) })),
       nome: nomeEl.value.trim(),
       telefone: telLimpo(telEl.value),
       telemovelMbway: tlm

@@ -40,11 +40,13 @@ export const LOJA = {
 // 5) PRODUTOS
 //    Para trocar a imagem, ponha a foto na pasta images com o nome indicado em "img".
 //    Para adicionar um produto, copie uma linha e mude o id (único), nome, descrição, preço e imagem.
+//    Para artigos com tamanhos, acrescente por exemplo: tamanhos:["S","M","L","XL"]
 //    Categorias possíveis: as chaves de CATEGORIAS, mais abaixo.
 //    Os filtros por categoria aparecem sozinhos quando houver 4 ou mais artigos de várias categorias.
 export const PRODUTOS = [
   { id:"edredao-branco", cat:"edredoes", nome:"Edredão Branco",    desc:"Edredão acolchoado, quente e leve, para as noites frias de inverno.", preco:39.99, img:"images/edredao.webp" },
-  { id:"pantufas-malha", cat:"pantufas", nome:"Pantufas de Malha", desc:"Pantufas em malha azul com forro interior macio e quente.",            preco:6.99,  img:"images/pantufas.webp" }
+  { id:"pantufas-malha", cat:"pantufas", nome:"Pantufas de Malha", desc:"Pantufas em malha azul com forro interior macio e quente.",            preco:6.99,  img:"images/pantufas.webp" },
+  { id:"termica-mulher", cat:"termicas", nome:"Térmica de Mulher", desc:"Camisola térmica preta de manga comprida, com renda no decote e nos punhos.", preco:17.95, img:"images/termica-mulher.webp", tamanhos:["S","M","L","XL"] }
 ];
 
-export const CATEGORIAS = { lencois:"Lençóis", jogos:"Jogos de Cama", edredoes:"Edredões e Mantas", banho:"Banho", pantufas:"Pantufas" };
+export const CATEGORIAS = { lencois:"Lençóis", jogos:"Jogos de Cama", edredoes:"Edredões e Mantas", banho:"Banho", pantufas:"Pantufas", termicas:"Roupa Térmica" };
